@@ -1,5 +1,9 @@
 # Development Notes
 
+## Style
+
+Consult [style.md](./style.md).
+
 ## Memory Persistence Mentality
 
 In general, we want to avoid keeping things in memory for more than they are absolutely necessary.
