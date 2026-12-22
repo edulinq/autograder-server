@@ -171,6 +171,11 @@ func UnzipFromBytes(data []byte, outDir string) error {
 
 func UnzipFromReader(reader *zip.Reader, outDir string) error {
 	for _, zipfile := range reader.File {
+		// Do not allow an entry to be written outside of the output dir.
+		if !filepath.IsLocal(zipfile.Name) {
+			return fmt.Errorf("Zip archive entry breaks containment: '%s'.", zipfile.Name)
+		}
+
 		path := filepath.Join(outDir, zipfile.Name)
 
 		if strings.HasSuffix(zipfile.Name, "/") {
