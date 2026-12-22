@@ -170,13 +170,19 @@ func UnzipFromBytes(data []byte, outDir string) error {
 }
 
 func UnzipFromReader(reader *zip.Reader, outDir string) error {
+	// The containment check requires the output dir to exist.
+	err := MkDir(outDir)
+	if err != nil {
+		return fmt.Errorf("Could not create output dir ('%s'): '%w'.", outDir, err)
+	}
+
 	for _, zipfile := range reader.File {
-		// Do not allow an entry to be written outside of the output dir.
-		if !filepath.IsLocal(zipfile.Name) {
+		path := filepath.Join(outDir, zipfile.Name)
+
+		// Do not allow an entry to be written outside of the output dir (including through links).
+		if !PathHasParentOrSelf(path, outDir) {
 			return fmt.Errorf("Zip archive entry breaks containment: '%s'.", zipfile.Name)
 		}
-
-		path := filepath.Join(outDir, zipfile.Name)
 
 		if strings.HasSuffix(zipfile.Name, "/") {
 			// Dir
