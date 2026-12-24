@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -16,25 +17,28 @@ import (
 // a sibling dir of the output dir ("out-sibling"),
 // and a link inside of the output dir that points to the sibling dir ("out/link").
 // The sibling dir exists so that a successful escape will not fail on a missing dir.
-// After each case, all dirents in the temp dir are checked against the expected dirents,
-// so anything that was written outside of the output dir (or unexpectedly inside of it) will be caught.
+// Cases that should succeed check all dirents in the temp dir against the expected dirents,
+// so anything written outside of the output dir (or unexpectedly inside of it) will be caught.
+// Cases that should fail only check the error.
 func TestUnzipFromBytes(test *testing.T) {
+	// The dirents that exist before unzipping.
+	existingDirents := []string{"out", "out-sibling", filepath.Join("out", "link")}
+
+	// |newDirents| are the dirents expected in addition to the existing ones.
+	// Cases that expect an error do not check dirents (nil).
 	testCases := []struct {
-		names           []string
-		expectedDirents []string
-		errorSubstring  string
+		names          []string
+		newDirents     []string
+		errorSubstring string
 	}{
 		// Base
 		{
 			[]string{"a.txt", "dir/", "dir/b.txt", "dir/../c.txt"},
 			[]string{
-				"out",
-				"out-sibling",
 				filepath.Join("out", "a.txt"),
 				filepath.Join("out", "c.txt"),
 				filepath.Join("out", "dir"),
 				filepath.Join("out", "dir", "b.txt"),
-				filepath.Join("out", "link"),
 			},
 			"",
 		},
@@ -42,24 +46,24 @@ func TestUnzipFromBytes(test *testing.T) {
 		// Containment
 		{
 			[]string{"safe.txt", "../escaped.txt"},
-			[]string{"out", "out-sibling", filepath.Join("out", "link"), filepath.Join("out", "safe.txt")},
+			nil,
 			"breaks containment",
 		},
 		{
 			[]string{"safe.txt", "dir/../../escaped.txt"},
-			[]string{"out", "out-sibling", filepath.Join("out", "link"), filepath.Join("out", "safe.txt")},
+			nil,
 			"breaks containment",
 		},
 		{
 			[]string{"safe.txt", "../out-sibling/escaped.txt"},
-			[]string{"out", "out-sibling", filepath.Join("out", "link"), filepath.Join("out", "safe.txt")},
+			nil,
 			"breaks containment",
 		},
 
 		// Containment via a link.
 		{
 			[]string{"safe.txt", "link/escaped.txt"},
-			[]string{"out", "out-sibling", filepath.Join("out", "link"), filepath.Join("out", "safe.txt")},
+			nil,
 			"breaks containment",
 		},
 	}
@@ -86,8 +90,13 @@ func TestUnzipFromBytes(test *testing.T) {
 			} else if !strings.Contains(err.Error(), testCase.errorSubstring) {
 				test.Errorf("Case %d: Error does not contain '%s': '%v'.", i, testCase.errorSubstring, err)
 			}
-		} else if testCase.errorSubstring != "" {
+
+			continue
+		}
+
+		if testCase.errorSubstring != "" {
 			test.Errorf("Case %d: Did not get expected error containing '%s'.", i, testCase.errorSubstring)
+			continue
 		}
 
 		actualDirents, err := GetAllDirents(baseDir, true, false)
@@ -95,8 +104,11 @@ func TestUnzipFromBytes(test *testing.T) {
 			test.Fatalf("Case %d: Failed to get dirents: '%v'.", i, err)
 		}
 
-		if !reflect.DeepEqual(testCase.expectedDirents, actualDirents) {
-			test.Errorf("Case %d: Dirents not as expected. Expected: '%v', Actual: '%v'.", i, testCase.expectedDirents, actualDirents)
+		expectedDirents := append(append([]string{}, existingDirents...), testCase.newDirents...)
+		sort.Strings(expectedDirents)
+
+		if !reflect.DeepEqual(expectedDirents, actualDirents) {
+			test.Errorf("Case %d: Dirents not as expected. Expected: '%v', Actual: '%v'.", i, expectedDirents, actualDirents)
 		}
 	}
 }

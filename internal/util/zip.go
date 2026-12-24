@@ -177,6 +177,11 @@ func UnzipFromReader(reader *zip.Reader, outDir string) error {
 	}
 
 	for _, zipfile := range reader.File {
+		// Do not allow an entry name that is not local (e.g., one that starts with "..").
+		if !filepath.IsLocal(zipfile.Name) {
+			return fmt.Errorf("Zip archive entry breaks containment: '%s'.", zipfile.Name)
+		}
+
 		path := filepath.Join(outDir, zipfile.Name)
 
 		// Do not allow an entry to be written outside of the output dir (including through links).
