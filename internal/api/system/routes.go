@@ -7,6 +7,7 @@ import (
 )
 
 var routes []core.Route = []core.Route{
+	core.MustNewAPIRoute(`system/email`, HandleEmail),
 	core.MustNewAPIRoute(`system/stacks`, HandleStacks),
 }
 
