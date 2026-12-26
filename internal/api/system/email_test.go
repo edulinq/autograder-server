@@ -1,6 +1,7 @@
 package system
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/edulinq/autograder/internal/api/core"
@@ -16,6 +17,7 @@ func TestEmail(test *testing.T) {
 		UserEmail  string
 		Recipients model.ServerMessageRecipients
 		Content    email.MessageContent
+		Expected   email.MessageRecipients
 		Locator    string
 		DryRun     bool
 	}{
@@ -28,6 +30,9 @@ func TestEmail(test *testing.T) {
 			Content: email.MessageContent{
 				Subject: "Subject",
 			},
+			Expected: email.MessageRecipients{
+				To: []string{"server-user@test.edulinq.org"},
+			},
 		},
 		{
 			UserEmail: "server-owner",
@@ -36,6 +41,9 @@ func TestEmail(test *testing.T) {
 			},
 			Content: email.MessageContent{
 				Subject: "Subject",
+			},
+			Expected: email.MessageRecipients{
+				To: []string{"server-user@test.edulinq.org"},
 			},
 		},
 
@@ -48,7 +56,23 @@ func TestEmail(test *testing.T) {
 			Content: email.MessageContent{
 				Subject: "Subject",
 			},
+			Expected: email.MessageRecipients{
+				To: []string{
+					"course-admin@test.edulinq.org",
+					"course-grader@test.edulinq.org",
+					"course-other@test.edulinq.org",
+					"course-owner@test.edulinq.org",
+					"course-student@test.edulinq.org",
+					"extra-course-student-1@test.edulinq.org",
+					"extra-course-student-2@test.edulinq.org",
+					"extra-course-student-3@test.edulinq.org",
+					"extra-course-student-4@test.edulinq.org",
+					"server-user@test.edulinq.org",
+				},
+			},
 		},
+
+		// Outside Email Addresses
 		{
 			UserEmail: "server-admin",
 			Recipients: model.ServerMessageRecipients{
@@ -56,6 +80,9 @@ func TestEmail(test *testing.T) {
 			},
 			Content: email.MessageContent{
 				Subject: "Subject",
+			},
+			Expected: email.MessageRecipients{
+				To: []string{"outside-email@test.edulinq.org"},
 			},
 		},
 
@@ -68,6 +95,9 @@ func TestEmail(test *testing.T) {
 			Content: email.MessageContent{
 				Subject: "Subject",
 			},
+			Expected: email.MessageRecipients{
+				CC: []string{"server-user@test.edulinq.org"},
+			},
 		},
 
 		// BCC
@@ -78,6 +108,9 @@ func TestEmail(test *testing.T) {
 			},
 			Content: email.MessageContent{
 				Subject: "Subject",
+			},
+			Expected: email.MessageRecipients{
+				BCC: []string{"server-user@test.edulinq.org"},
 			},
 		},
 
@@ -91,6 +124,9 @@ func TestEmail(test *testing.T) {
 				Subject: "Subject",
 				Body:    "Body",
 			},
+			Expected: email.MessageRecipients{
+				To: []string{"server-user@test.edulinq.org"},
+			},
 		},
 
 		// HTML
@@ -103,6 +139,9 @@ func TestEmail(test *testing.T) {
 				Subject: "Subject",
 				HTML:    true,
 			},
+			Expected: email.MessageRecipients{
+				To: []string{"server-user@test.edulinq.org"},
+			},
 		},
 
 		// Dry Run
@@ -113,6 +152,9 @@ func TestEmail(test *testing.T) {
 			},
 			Content: email.MessageContent{
 				Subject: "Subject",
+			},
+			Expected: email.MessageRecipients{
+				To: []string{"server-user@test.edulinq.org"},
 			},
 			DryRun: true,
 		},
@@ -217,6 +259,15 @@ func TestEmail(test *testing.T) {
 			continue
 		}
 
+		var responseContent EmailResponse
+		util.MustJSONFromString(util.MustToJSON(response.Content), &responseContent)
+
+		if !equalRecipients(testCase.Expected, responseContent.To, responseContent.CC, responseContent.BCC) {
+			test.Errorf("Case %d: Unexpected response recipients. Expected: '%s', Actual: '%s'.",
+				i, util.MustToJSON(testCase.Expected), util.MustToJSON(responseContent))
+			continue
+		}
+
 		testMessages := email.GetTestMessages()
 
 		if testCase.DryRun {
@@ -232,15 +283,13 @@ func TestEmail(test *testing.T) {
 			continue
 		}
 
-		var responseContent EmailResponse
-		util.MustJSONFromString(util.MustToJSON(response.Content), &responseContent)
+		testMessage := testMessages[0]
 
-		if (len(responseContent.To) + len(responseContent.CC) + len(responseContent.BCC)) == 0 {
-			test.Errorf("Case %d: Email was sent without any recipients.", i)
+		if !equalRecipients(testCase.Expected, testMessage.To, testMessage.CC, testMessage.BCC) {
+			test.Errorf("Case %d: Unexpected message recipients. Expected: '%s', Actual: '%s'.",
+				i, util.MustToJSON(testCase.Expected), util.MustToJSON(testMessage.MessageRecipients))
 			continue
 		}
-
-		testMessage := testMessages[0]
 
 		if testCase.Content.Body != testMessage.Body {
 			test.Errorf("Case %d: Unexpected body content. Expected: '%s', Actual: '%s'.", i, testCase.Content.Body, testMessage.Body)
@@ -252,4 +301,10 @@ func TestEmail(test *testing.T) {
 			continue
 		}
 	}
+}
+
+// Compare the expected recipients to the actual ones.
+// A nil slice is the same as an empty slice.
+func equalRecipients(expected email.MessageRecipients, to []string, cc []string, bcc []string) bool {
+	return (slices.Equal(expected.To, to) && slices.Equal(expected.CC, cc)) && slices.Equal(expected.BCC, bcc)
 }
