@@ -1,7 +1,7 @@
 package system
 
 import (
-	"slices"
+	"reflect"
 	"testing"
 
 	"github.com/edulinq/autograder/internal/api/core"
@@ -31,7 +31,9 @@ func TestEmail(test *testing.T) {
 				Subject: "Subject",
 			},
 			Expected: email.MessageRecipients{
-				To: []string{"server-user@test.edulinq.org"},
+				To:  []string{"server-user@test.edulinq.org"},
+				CC:  []string{},
+				BCC: []string{},
 			},
 		},
 		{
@@ -43,7 +45,9 @@ func TestEmail(test *testing.T) {
 				Subject: "Subject",
 			},
 			Expected: email.MessageRecipients{
-				To: []string{"server-user@test.edulinq.org"},
+				To:  []string{"server-user@test.edulinq.org"},
+				CC:  []string{},
+				BCC: []string{},
 			},
 		},
 
@@ -69,6 +73,8 @@ func TestEmail(test *testing.T) {
 					"extra-course-student-4@test.edulinq.org",
 					"server-user@test.edulinq.org",
 				},
+				CC:  []string{},
+				BCC: []string{},
 			},
 		},
 
@@ -82,7 +88,9 @@ func TestEmail(test *testing.T) {
 				Subject: "Subject",
 			},
 			Expected: email.MessageRecipients{
-				To: []string{"outside-email@test.edulinq.org"},
+				To:  []string{"outside-email@test.edulinq.org"},
+				CC:  []string{},
+				BCC: []string{},
 			},
 		},
 
@@ -96,7 +104,9 @@ func TestEmail(test *testing.T) {
 				Subject: "Subject",
 			},
 			Expected: email.MessageRecipients{
-				CC: []string{"server-user@test.edulinq.org"},
+				To:  []string{},
+				CC:  []string{"server-user@test.edulinq.org"},
+				BCC: []string{},
 			},
 		},
 
@@ -110,6 +120,8 @@ func TestEmail(test *testing.T) {
 				Subject: "Subject",
 			},
 			Expected: email.MessageRecipients{
+				To:  []string{},
+				CC:  []string{},
 				BCC: []string{"server-user@test.edulinq.org"},
 			},
 		},
@@ -125,7 +137,9 @@ func TestEmail(test *testing.T) {
 				Body:    "Body",
 			},
 			Expected: email.MessageRecipients{
-				To: []string{"server-user@test.edulinq.org"},
+				To:  []string{"server-user@test.edulinq.org"},
+				CC:  []string{},
+				BCC: []string{},
 			},
 		},
 
@@ -140,7 +154,9 @@ func TestEmail(test *testing.T) {
 				HTML:    true,
 			},
 			Expected: email.MessageRecipients{
-				To: []string{"server-user@test.edulinq.org"},
+				To:  []string{"server-user@test.edulinq.org"},
+				CC:  []string{},
+				BCC: []string{},
 			},
 		},
 
@@ -154,7 +170,9 @@ func TestEmail(test *testing.T) {
 				Subject: "Subject",
 			},
 			Expected: email.MessageRecipients{
-				To: []string{"server-user@test.edulinq.org"},
+				To:  []string{"server-user@test.edulinq.org"},
+				CC:  []string{},
+				BCC: []string{},
 			},
 			DryRun: true,
 		},
@@ -262,7 +280,13 @@ func TestEmail(test *testing.T) {
 		var responseContent EmailResponse
 		util.MustJSONFromString(util.MustToJSON(response.Content), &responseContent)
 
-		if !equalRecipients(testCase.Expected, responseContent.To, responseContent.CC, responseContent.BCC) {
+		actualRecipients := email.MessageRecipients{
+			To:  responseContent.To,
+			CC:  responseContent.CC,
+			BCC: responseContent.BCC,
+		}
+
+		if !reflect.DeepEqual(testCase.Expected, actualRecipients) {
 			test.Errorf("Case %d: Unexpected response recipients. Expected: '%s', Actual: '%s'.",
 				i, util.MustToJSON(testCase.Expected), util.MustToJSON(responseContent))
 			continue
@@ -285,7 +309,7 @@ func TestEmail(test *testing.T) {
 
 		testMessage := testMessages[0]
 
-		if !equalRecipients(testCase.Expected, testMessage.To, testMessage.CC, testMessage.BCC) {
+		if !reflect.DeepEqual(testCase.Expected, testMessage.MessageRecipients) {
 			test.Errorf("Case %d: Unexpected message recipients. Expected: '%s', Actual: '%s'.",
 				i, util.MustToJSON(testCase.Expected), util.MustToJSON(testMessage.MessageRecipients))
 			continue
@@ -301,10 +325,4 @@ func TestEmail(test *testing.T) {
 			continue
 		}
 	}
-}
-
-// Compare the expected recipients to the actual ones.
-// A nil slice is the same as an empty slice.
-func equalRecipients(expected email.MessageRecipients, to []string, cc []string, bcc []string) bool {
-	return (slices.Equal(expected.To, to) && slices.Equal(expected.CC, cc)) && slices.Equal(expected.BCC, bcc)
 }
