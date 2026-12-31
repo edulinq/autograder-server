@@ -2,8 +2,12 @@ package email
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/smtp"
+	"net/textproto"
 	"time"
 
 	"github.com/edulinq/autograder/internal/config"
@@ -85,9 +89,7 @@ func SendMessage(message *Message) error {
 		time.Sleep(sleepDuration.ToGoTimeDuration())
 	}
 
-	lastEmailTime = timestamp.Now()
-
-	err := sendMessageInternal(message)
+	err := sendMessageWithRetry(message)
 	if err != nil {
 		log.Warn("Failed to send email.", message)
 		return err
@@ -95,6 +97,55 @@ func SendMessage(message *Message) error {
 
 	log.Trace("Sent email.", message)
 	return nil
+}
+
+// Send the message, and retry on temporary failures.
+// The delay is doubled after each retry to give the server more time to recover.
+// Should only be called with the email lock.
+func sendMessageWithRetry(message *Message) error {
+	delay := time.Duration(config.EMAIL_SMTP_RETRY_DELAY_MS.Get()) * time.Millisecond
+
+	for numRetries := 0; ; numRetries++ {
+		lastEmailTime = timestamp.Now()
+
+		err := sendMessageInternal(message)
+		if err == nil {
+			return nil
+		}
+
+		resetConnection()
+
+		if (numRetries >= config.EMAIL_SMTP_MAX_RETRIES.Get()) || !isTemporaryError(err) {
+			return err
+		}
+
+		log.Debug("Failed to send email, will retry.", err, message)
+		time.Sleep(delay)
+		delay *= 2
+	}
+}
+
+// Check if an error may be resolved by sending the message again.
+// Failing to reach the server is not considered temporary, since that is usually a configuration issue.
+func isTemporaryError(err error) bool {
+	// SMTP uses 4XX codes for temporary failures and 5XX codes for permanent failures.
+	var smtpError *textproto.Error
+	if errors.As(err, &smtpError) {
+		return (smtpError.Code >= 400) && (smtpError.Code < 500)
+	}
+
+	// The server closed the connection.
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+
+	// An existing connection was broken.
+	var networkError *net.OpError
+	if errors.As(err, &networkError) {
+		return (networkError.Op == "read") || (networkError.Op == "write")
+	}
+
+	return false
 }
 
 // Send the message.
@@ -122,11 +173,16 @@ func sendMessageInternal(message *Message) error {
 	if err != nil {
 		return fmt.Errorf("Failed to issue SMTP DATA command: '%w'.", err)
 	}
-	defer writter.Close()
 
 	_, err = writter.Write(message.ToContent())
 	if err != nil {
 		return fmt.Errorf("Failed to write message content: '%w'.", err)
+	}
+
+	// The server will accept or reject the message once the content is complete.
+	err = writter.Close()
+	if err != nil {
+		return fmt.Errorf("Failed to complete message content: '%w'.", err)
 	}
 
 	return nil
@@ -177,13 +233,13 @@ func ensureConnection() error {
 	smtpConnection = tempConnection
 
 	// Ensure we close the connection when it is idle.
-	go closeIdleConnection()
+	go closeIdleConnection(config.EMAIL_SMTP_IDLE_TIMEOUT_MS.Get())
 
 	return nil
 }
 
 // Continually check for a connection that needs to be closed.
-func closeIdleConnection() {
+func closeIdleConnection(idleTimeoutMS int) {
 	done := false
 
 	for {
@@ -199,7 +255,7 @@ func closeIdleConnection() {
 
 			// Check for idle timeout.
 			timeDelta := timestamp.Now() - lastEmailTime
-			if timeDelta.ToMSecs() >= int64(config.EMAIL_SMTP_IDLE_TIMEOUT_MS.Get()) {
+			if timeDelta.ToMSecs() >= int64(idleTimeoutMS) {
 				err := closeWithLock()
 				if err != nil {
 					log.Warn("Failed to close SMTP connection.", err)
@@ -214,7 +270,7 @@ func closeIdleConnection() {
 		}
 
 		// If we are not done, schedule the next check.
-		time.Sleep(time.Duration(config.EMAIL_SMTP_IDLE_TIMEOUT_MS.Get()) * time.Millisecond)
+		time.Sleep(time.Duration(idleTimeoutMS) * time.Millisecond)
 	}
 
 }
@@ -226,6 +282,21 @@ func Close() error {
 	defer lockmanager.Unlock(LOCK_KEY)
 
 	return closeWithLock()
+}
+
+// Clear any partially sent message so that the connection can be used again.
+// The connection is only closed if it is broken, since email providers may limit the number of logins.
+// Should only be called with the email lock.
+func resetConnection() {
+	if smtpConnection == nil {
+		return
+	}
+
+	err := smtpConnection.Reset()
+	if err != nil {
+		smtpConnection.Close()
+		smtpConnection = nil
+	}
 }
 
 func closeWithLock() error {
