@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/edulinq/autograder/internal/common"
+	"github.com/edulinq/autograder/internal/config"
 	"github.com/edulinq/autograder/internal/db"
 	"github.com/edulinq/autograder/internal/lms/lmssync"
 	"github.com/edulinq/autograder/internal/lockmanager"
@@ -146,6 +147,11 @@ func syncLMS(course *model.Course, options CourseUpsertOptions, result *CourseUp
 // Sync the courses source to the canonical source directory for the source.
 // If the source was updated, return the new course represented by that source.
 func syncSource(course *model.Course, options CourseUpsertOptions) (*model.Course, error) {
+	// Do not try to sync the source when in testing mode.
+	if config.UNIT_TESTING_MODE.Get() {
+		return nil, nil
+	}
+
 	source := course.GetSource()
 	if (source == nil) || source.IsEmpty() || source.IsNil() {
 		return nil, nil
