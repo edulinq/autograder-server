@@ -103,19 +103,22 @@ func SendMessage(message *Message) error {
 // The delay is doubled after each retry to give the server more time to recover.
 // Should only be called with the email lock.
 func sendMessageWithRetry(message *Message) error {
+	// Always try to send the message at least once.
+	maxRetries := max(0, config.EMAIL_SMTP_MAX_RETRIES.Get())
 	delay := time.Duration(config.EMAIL_SMTP_RETRY_DELAY_MS.Get()) * time.Millisecond
 
-	for numRetries := 0; ; numRetries++ {
+	var err error
+	for numRetries := 0; numRetries <= maxRetries; numRetries++ {
 		lastEmailTime = timestamp.Now()
 
-		err := sendMessageInternal(message)
+		err = sendMessageInternal(message)
 		if err == nil {
 			return nil
 		}
 
 		resetConnection()
 
-		if (numRetries >= config.EMAIL_SMTP_MAX_RETRIES.Get()) || !isTemporaryError(err) {
+		if (numRetries >= maxRetries) || !isTemporaryError(err) {
 			return err
 		}
 
@@ -123,6 +126,8 @@ func sendMessageWithRetry(message *Message) error {
 		time.Sleep(delay)
 		delay *= 2
 	}
+
+	return err
 }
 
 // Check if an error may be resolved by sending the message again.
@@ -176,6 +181,7 @@ func sendMessageInternal(message *Message) error {
 
 	_, err = writter.Write(message.ToContent())
 	if err != nil {
+		writter.Close()
 		return fmt.Errorf("Failed to write message content: '%w'.", err)
 	}
 

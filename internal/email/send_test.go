@@ -61,6 +61,9 @@ type smtpTestServer struct {
 	done chan bool
 }
 
+// Two emails are sent for each test case, and the failures are meant for the first one.
+// The second email checks that a previous failure does not affect future messages.
+// The expected counts include both emails.
 func TestSendEmailRetry(test *testing.T) {
 	testCases := []struct {
 		failures            []smtpFailure
@@ -105,32 +108,39 @@ func TestSendEmailRetry(test *testing.T) {
 		if err != nil {
 			if testCase.errorSubstring == "" {
 				test.Errorf("Case %d: Failed to send email: '%v'.", i, err)
+				continue
 			} else if !strings.Contains(err.Error(), testCase.errorSubstring) {
 				test.Errorf("Case %d: Did not get expected error output. Expected Substring: '%s', Actual Error: '%v'.",
 					i, testCase.errorSubstring, err)
+				continue
 			}
 		} else if testCase.errorSubstring != "" {
 			test.Errorf("Case %d: Did not get expected error: '%s'.", i, testCase.errorSubstring)
+			continue
 		}
 
 		// A failure should not impact later emails.
 		if nextErr != nil {
 			test.Errorf("Case %d: Failed to send the next email: '%v'.", i, nextErr)
+			continue
 		}
 
 		if testCase.expectedConnections != server.numConnections {
 			test.Errorf("Case %d: Unexpected number of connections. Expected: %d, Actual: %d.",
 				i, testCase.expectedConnections, server.numConnections)
+			continue
 		}
 
 		if testCase.expectedAttempts != server.numAttempts {
 			test.Errorf("Case %d: Unexpected number of attempts. Expected: %d, Actual: %d.",
 				i, testCase.expectedAttempts, server.numAttempts)
+			continue
 		}
 
 		if testCase.expectedMessages != server.numMessages {
 			test.Errorf("Case %d: Unexpected number of messages. Expected: %d, Actual: %d.",
 				i, testCase.expectedMessages, server.numMessages)
+			continue
 		}
 	}
 }
@@ -166,10 +176,10 @@ func sendToTestServer(server *smtpTestServer) (error, error) {
 	config.UNIT_TESTING_MODE.Set(false)
 	defer config.UNIT_TESTING_MODE.Set(true)
 
-	defer Close()
-
 	err = Send([]string{"a@test.edulinq.org"}, "sub", "body", false)
 	nextErr := Send([]string{"b@test.edulinq.org"}, "sub", "body", false)
+
+	Close()
 
 	return err, nextErr
 }
