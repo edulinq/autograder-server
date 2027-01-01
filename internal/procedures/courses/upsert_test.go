@@ -371,6 +371,30 @@ func TestUpsertPreserveStatuses(test *testing.T) {
 	}
 }
 
+func TestSyncSourceSkippedInTestingMode(test *testing.T) {
+	defer db.ResetForTesting()
+
+	course := db.MustGetCourse("course101")
+	course.Source = util.GetPathFileSpec("/does/not/exist")
+
+	syncedCourse, err := syncSource(course, CourseUpsertOptions{})
+	if err != nil {
+		test.Fatalf("Failed to skip source sync in testing mode: '%v'.", err)
+	}
+
+	if syncedCourse != nil {
+		test.Fatalf("Expected no synced course in testing mode, got: '%v'.", syncedCourse)
+	}
+
+	config.UNIT_TESTING_MODE.Set(false)
+	defer config.UNIT_TESTING_MODE.Set(true)
+
+	_, err = syncSource(course, CourseUpsertOptions{})
+	if err == nil {
+		test.Fatalf("Expected an error when syncing a missing source outside of testing mode.")
+	}
+}
+
 var standardLMSSyncResult *model.LMSSyncResult = &model.LMSSyncResult{
 	UserSync: []*model.UserOpResult{
 		&model.UserOpResult{BaseUserOpResult: model.BaseUserOpResult{Email: "course-admin@test.edulinq.org", Skipped: true}},
