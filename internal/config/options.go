@@ -34,6 +34,8 @@ var (
 	EMAIL_USER                 = MustNewStringOption("email.user", "", "SMTP username for emails sent from the autograder.")
 	EMAIL_SMTP_IDLE_TIMEOUT_MS = MustNewIntOption("email.smtp.idle", 2*60*1000, "Consider an SMTP connection idle if no emails are sent for this number of milliseconds.")
 	EMAIL_MIN_PERIOD           = MustNewIntOption("email.smtp.minperiod", 250, "The minimum time (in MS) between sending emails.")
+	EMAIL_SMTP_MAX_RETRIES     = MustNewIntOption("email.smtp.maxretries", 3, "The maximum number of times to retry sending an email after a temporary failure.")
+	EMAIL_SMTP_RETRY_DELAY_MS  = MustNewIntOption("email.smtp.retrydelay", 5*1000, "The time (in MS) to wait before the first retry of an email. The wait is doubled after each retry.")
 
 	// Docker
 	DOCKER_DISABLE            = MustNewBoolOption("docker.disable", false, "Disable the use of docker (usually for testing).")

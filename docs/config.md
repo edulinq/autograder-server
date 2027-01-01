@@ -70,7 +70,9 @@ go run cmd/list-options/main.go
 | `email.port`                   | String  |                 | SMTP port for emails sent from the autograder. |
 | `email.user`                   | String  |                 | SMTP username for emails sent from the autograder. |
 | `email.smtp.idle`              | Integer | 120000 (2 mins) | Consider an SMTP connection idle if no emails are sent for this number of milliseconds. |
+| `email.smtp.maxretries`        | Integer | 3               | The maximum number of times to retry sending an email after a temporary failure. |
 | `email.smtp.minperiod`         | Integer | 250             | Allow for at least this amount of time (in milliseconds) between sending emails. |
+| `email.smtp.retrydelay`        | Integer | 5000 (5 secs)   | The time (in milliseconds) to wait before the first retry of an email. The wait is doubled after each retry. |
 | `grading.runtime.max`          | Integer | 300 (5 mins)    | The maximum number of seconds a grader can be running for. |
 | `http.store`                   | String  |                 | Store HTTP requests made by the server to the specified directory. |
 | `instance.name`                | String  | "autograder"    | A name to identify this autograder instance. Should only contain alphanumerics and underscores. |
